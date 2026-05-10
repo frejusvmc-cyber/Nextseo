@@ -1,0 +1,140 @@
+// Schema Prisma — NextSEO v3.0
+// Base de donnees : PostgreSQL 16
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+/// Utilisateur authentifie via Google OAuth
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String?
+  image        String?
+  googleTokens Json?         // access_token + refresh_token chiffres
+  createdAt    DateTime      @default(now())
+  projects     Project[]
+  settings     UserSettings?
+}
+
+/// Preferences utilisateur et configuration white-label
+model UserSettings {
+  id              String  @id @default(cuid())
+  userId          String  @unique
+  user            User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  defaultLanguage String  @default("fr")
+  defaultCountry  String  @default("FR")
+  whitelabelName  String?
+  whitelabelLogo  String?
+  primaryColor    String  @default("#F5C518")
+  emailReports    Boolean @default(false)
+}
+
+/// Projet lie a un site web — unite centrale de travail
+model Project {
+  id           String        @id @default(cuid())
+  name         String
+  siteUrl      String
+  businessType String        @default("generic") // e-commerce, local, saas, media, cabinet, institutional
+  gscProperty  String?       // Propriete Google Search Console
+  ga4Property  String?       // Propriete Google Analytics 4
+  gbpLocation  String?       // ID emplacement Google Business Profile
+  merchantId   String?       // ID Google Merchant Center
+  country      String        @default("FR")
+  countries    String[]      @default(["FR"]) // Pays cibles pour le tracking
+  geoScope     String        @default("country") // mondial, regional, country, custom
+  language     String        @default("fr")
+  industry     String?       // Secteur d'activite
+  competitors  String[]      @default([]) // Domaines concurrents
+  userId       String
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt    DateTime      @default(now())
+  audits       Audit[]
+  chats        ChatSession[]
+  geoTrackers  GeoTracker[]
+  reports      Report[]
+
+  @@index([userId])
+}
+
+/// Session de conversation dans le chat
+model ChatSession {
+  id        String        @id @default(cuid())
+  title     String        @default("Nouvelle conversation")
+  projectId String
+  project   Project       @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  messages  ChatMessage[]
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@index([projectId])
+}
+
+/// Message individuel dans une session de chat
+model ChatMessage {
+  id          String      @id @default(cuid())
+  sessionId   String
+  session     ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  role        String      // user, assistant, system
+  content     String      @db.Text
+  toolResults Json?       // Resultats des appels d'outils Claude
+  createdAt   DateTime    @default(now())
+
+  @@index([sessionId])
+}
+
+/// Audit SEO d'un projet
+model Audit {
+  id             String    @id @default(cuid())
+  projectId      String
+  project        Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  status         String    @default("pending") // pending, running, completed, failed
+  score          Float?    // Score global /100
+  scoreBreakdown Json?     // Scores par dimension (technique, contenu, perf, maillage, geo)
+  issues         Json?     // Liste des issues detectees avec priorite
+  pagesCount     Int?      // Nombre de pages crawlees
+  crawledAt      DateTime?
+  createdAt      DateTime  @default(now())
+
+  @@index([projectId])
+}
+
+/// Configuration et resultats du tracking GEO (visibilite IA)
+model GeoTracker {
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  prompts     String[]  // Questions envoyees aux LLMs
+  llms        String[]  // LLMs cibles
+  results     Json?     // Resultats detailles par LLM et prompt
+  score       Float?    // AI Visibility Score /100
+  lastChecked DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([projectId])
+}
+
+/// Rapport genere pour un projet
+model Report {
+  id          String    @id @default(cuid())
+  projectId   String
+  project     Project   @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  type        String    // monthly, audit, geo, quickwins, full
+  title       String
+  format      String    @default("pdf") // pdf, pptx, xlsx, link
+  pdfUrl      String?   // URL du fichier PDF dans le stockage
+  pptxUrl     String?   // URL du fichier PPTX
+  xlsxUrl     String?   // URL du fichier Excel
+  shareToken  String?   @unique // Token JWT pour le lien partage
+  shareExpiry DateTime? // Date d'expiration du lien partage
+  data        Json?     // Donnees brutes du rapport
+  sentAt      DateTime? // Date d'envoi par email
+  createdAt   DateTime  @default(now())
+
+  @@index([projectId])
+}
