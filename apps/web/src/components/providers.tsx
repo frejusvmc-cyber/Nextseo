@@ -1,12 +1,12 @@
 'use client'
 
 import { SessionProvider } from 'next-auth/react'
+import { ProjectProvider } from '@/contexts/project-context'
 
-/** Wrapper des providers client (session, state, etc.) */
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <SessionProvider>
-      {children}
+      <ProjectProvider>{children}</ProjectProvider>
     </SessionProvider>
   )
 }
